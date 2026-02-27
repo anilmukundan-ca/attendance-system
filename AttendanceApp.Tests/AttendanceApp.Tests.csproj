@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>AttendanceApp.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+    <PackageReference Include="xunit" Version="2.6.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.4" />
+    <PackageReference Include="Moq" Version="4.20.69" />
+    <ProjectReference Include="..\AttendanceApp.Domain\AttendanceApp.Domain.csproj" />
+    <ProjectReference Include="..\AttendanceApp.Services\AttendanceApp.Services.csproj" />
+    <ProjectReference Include="..\AttendanceApp.Data\AttendanceApp.Data.csproj" />
+  </ItemGroup>
+
+</Project>

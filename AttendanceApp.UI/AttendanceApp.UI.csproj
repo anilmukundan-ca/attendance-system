@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>AttendanceApp</AssemblyName>
+    <RootNamespace>AttendanceApp.UI</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AttendanceApp.Services\AttendanceApp.Services.csproj" />
+    <ProjectReference Include="..\AttendanceApp.Export\AttendanceApp.Export.csproj" />
+    <ProjectReference Include="..\AttendanceApp.Data\AttendanceApp.Data.csproj" />
+    <ProjectReference Include="..\AttendanceApp.Domain\AttendanceApp.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

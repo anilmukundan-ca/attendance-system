@@ -1,0 +1,14 @@
+## .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+*.db
+*.db-wal
+*.db-shm
+publish/
+
+## OS
+.DS_Store
+Thumbs.db

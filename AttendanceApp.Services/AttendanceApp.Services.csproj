@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>AttendanceApp.Services</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AttendanceApp.Domain\AttendanceApp.Domain.csproj" />
+    <ProjectReference Include="..\AttendanceApp.Data\AttendanceApp.Data.csproj" />
+  </ItemGroup>
+
+</Project>
