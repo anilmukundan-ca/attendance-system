@@ -69,7 +69,11 @@ public class AlBalanceRepository
                     e.emp_code,
                     e.full_name,
                     e.department,
-                    COALESCE(ob.opening_date, e.employment_start) AS start_date,
+                    -- BUG 3 FIX: accrual must not start before go-live (2026-01-01).
+                    -- If an opening balance exists use its opening_date; otherwise default
+                    -- to 2026-01-01 (system go-live) rather than employment_start, which
+                    -- could be years in the past and would inflate accrual incorrectly.
+                    COALESCE(ob.opening_date, '2026-01-01') AS start_date,
                     CASE
                         WHEN e.employment_end IS NOT NULL AND e.employment_end < @asOf
                         THEN e.employment_end
@@ -78,22 +82,28 @@ public class AlBalanceRepository
                     COALESCE(ob.opening_credit_days, 0) AS opening_credit_days
                 FROM employees e
                 LEFT JOIN al_opening_balance ob ON ob.employee_id = e.id
-                WHERE e.employment_start <= @asOf
+                -- BUG 6 FIX: only report active employees
+                WHERE e.is_active = 1
+                  AND e.employment_start <= @asOf
             ),
             accrued AS (
                 SELECT
                     b.*,
+                    -- BUG 3 FIX: accrued days = only the days earned since start_date.
+                    -- opening_credit_days is reported in its own column and must NOT be
+                    -- added here; the old formula was double-counting it.
                     ROUND(
-                        b.opening_credit_days
-                        + (MAX(julianday(b.end_date) - julianday(b.start_date) + 1, 0)
-                           * (2.5 / 30.0))
+                        MAX(julianday(b.end_date) - julianday(b.start_date) + 1, 0)
+                        * (2.5 / 30.0)
                     , 2) AS al_accrued_credit_days
                 FROM base b
             ),
             taken AS (
                 SELECT
                     employee_id,
-                    SUM(CASE WHEN status = 'AL' THEN 1 ELSE 0 END) AS al_taken_days
+                    -- BUG 6 FIX: cast to REAL so Dapper maps correctly to decimal;
+                    -- SQLite SUM() returns INTEGER (long) which fails decimal binding.
+                    CAST(SUM(CASE WHEN status = 'AL' THEN 1 ELSE 0 END) AS REAL) AS al_taken_days
                 FROM attendance_day
                 WHERE attendance_date <= @asOf
                 GROUP BY employee_id
@@ -111,16 +121,21 @@ public class AlBalanceRepository
                 a.emp_code          AS EmpCode,
                 a.full_name         AS FullName,
                 a.department        AS Department,
-                a.opening_credit_days   AS OpeningCreditDays,
-                a.al_accrued_credit_days AS AccruedCreditDays,
-                COALESCE(adj.al_adjustment_days, 0) AS AdjustmentDays,
-                ROUND(a.al_accrued_credit_days + COALESCE(adj.al_adjustment_days, 0), 2)
-                    AS CreditTotal,
-                COALESCE(t.al_taken_days, 0) AS TakenDays,
+                a.opening_credit_days                                AS OpeningCreditDays,
+                a.al_accrued_credit_days                             AS AccruedCreditDays,
+                COALESCE(adj.al_adjustment_days, 0.0)                AS AdjustmentDays,
                 ROUND(
-                    (a.al_accrued_credit_days + COALESCE(adj.al_adjustment_days, 0))
-                    - COALESCE(t.al_taken_days, 0)
-                , 2) AS Balance
+                    a.opening_credit_days
+                    + a.al_accrued_credit_days
+                    + COALESCE(adj.al_adjustment_days, 0.0)
+                , 2)                                                 AS CreditTotal,
+                COALESCE(t.al_taken_days, 0.0)                      AS TakenDays,
+                ROUND(
+                    a.opening_credit_days
+                    + a.al_accrued_credit_days
+                    + COALESCE(adj.al_adjustment_days, 0.0)
+                    - COALESCE(t.al_taken_days, 0.0)
+                , 2)                                                 AS Balance
             FROM accrued a
             LEFT JOIN taken t   ON t.employee_id = a.employee_id
             LEFT JOIN adj       ON adj.employee_id = a.employee_id

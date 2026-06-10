@@ -89,4 +89,10 @@ public class EmployeeRepository
             UPDATE employees SET is_active = 0, employment_end = @endDate WHERE id = @id",
             new { id, endDate });
     }
+
+    public void Delete(int id)
+    {
+        using var conn = _factory.CreateConnection();
+        conn.Execute("DELETE FROM employees WHERE id = @id", new { id });
+    }
 }

@@ -99,8 +99,9 @@ public class PeriodLockForm : BaseAppForm
             form.Controls.Add(wrap, 1, row);
         }
 
-        SetPlaceholder(_txtFrom, "YYYY-MM-DD");
-        SetPlaceholder(_txtTo,   "YYYY-MM-DD");
+        // BUG 1 FIX: display format is DD-MM-YYYY, not YYYY-MM-DD
+        SetPlaceholder(_txtFrom, "DD-MM-YYYY");
+        SetPlaceholder(_txtTo,   "DD-MM-YYYY");
 
         AddRow(0, "From Date :", _txtFrom);
         AddRow(1, "To Date :",   _txtTo);
@@ -158,9 +159,9 @@ public class PeriodLockForm : BaseAppForm
 
     private void RegisterFKeys()
     {
-        AddFKey("Esc", "Back");
-        AddFKey("F9",  "LOCK RANGE (final)");
-        AddFKey("F5",  "Seed Preview");
+        AddFKey("Esc", "Back",             onClick: Close);
+        AddFKey("F9",  "LOCK RANGE (final)", onClick: InitiateLock);
+        AddFKey("F5",  "Seed Preview",       onClick: RunSeedPreview);
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -173,8 +174,8 @@ public class PeriodLockForm : BaseAppForm
         foreach (var (from, to, by, at) in _svc.GetAllLockedPeriods())
         {
             _lockGrid.Rows.Add(
-                from.ToString("yyyy-MM-dd"),
-                to.ToString("yyyy-MM-dd"),
+                from.ToString("dd-MM-yyyy"),
+                to.ToString("dd-MM-yyyy"),
                 by,
                 at);
         }
@@ -215,7 +216,7 @@ public class PeriodLockForm : BaseAppForm
         _lastSeedPreview = count;
         _seedPreview.Text      = $"{count} PR record(s) will be inserted for missing employed days.";
         _seedPreview.ForeColor = count > 0 ? WarnAmber : SuccessGreen;
-        SetStatus($"Seed preview: {count} PR records will be inserted for {from:yyyy-MM-dd} to {to:yyyy-MM-dd}", StatusType.Warning);
+        SetStatus($"Seed preview: {count} PR records will be inserted for {from:dd-MM-yyyy} to {to:dd-MM-yyyy}", StatusType.Warning);
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -269,26 +270,26 @@ public class PeriodLockForm : BaseAppForm
         var fromText = _txtFrom.Text.Trim();
         var toText   = _txtTo.Text.Trim();
 
-        if (fromText == "YYYY-MM-DD" || string.IsNullOrWhiteSpace(fromText))
+        if (fromText == "DD-MM-YYYY" || string.IsNullOrWhiteSpace(fromText))
         {
-            SetStatus("From Date is required (YYYY-MM-DD).", StatusType.Error);
+            SetStatus("From Date is required (DD-MM-YYYY).", StatusType.Error);
             _txtFrom.Focus(); return false;
         }
-        if (toText == "YYYY-MM-DD" || string.IsNullOrWhiteSpace(toText))
+        if (toText == "DD-MM-YYYY" || string.IsNullOrWhiteSpace(toText))
         {
-            SetStatus("To Date is required (YYYY-MM-DD).", StatusType.Error);
+            SetStatus("To Date is required (DD-MM-YYYY).", StatusType.Error);
             _txtTo.Focus(); return false;
         }
-        if (!DateOnly.TryParseExact(fromText, "yyyy-MM-dd", null,
+        if (!DateOnly.TryParseExact(fromText, "dd-MM-yyyy", null,
             System.Globalization.DateTimeStyles.None, out from))
         {
-            SetStatus("From Date format must be YYYY-MM-DD.", StatusType.Error);
+            SetStatus("From Date format must be DD-MM-YYYY.", StatusType.Error);
             _txtFrom.Focus(); return false;
         }
-        if (!DateOnly.TryParseExact(toText, "yyyy-MM-dd", null,
+        if (!DateOnly.TryParseExact(toText, "dd-MM-yyyy", null,
             System.Globalization.DateTimeStyles.None, out to))
         {
-            SetStatus("To Date format must be YYYY-MM-DD.", StatusType.Error);
+            SetStatus("To Date format must be DD-MM-YYYY.", StatusType.Error);
             _txtTo.Focus(); return false;
         }
         if (to < from)
@@ -348,7 +349,7 @@ public class LockConfirmModal : Form
 
         var details = new Label
         {
-            Text = $"Lock {from:yyyy-MM-dd}  to  {to:yyyy-MM-dd}?\n\n" +
+            Text = $"Lock {from:dd-MM-yyyy}  to  {to:dd-MM-yyyy}?\n\n" +
                    (seedCount >= 0
                        ? $"{seedCount} missing PR day(s) will be seeded."
                        : "Missing PR days will be seeded automatically."),

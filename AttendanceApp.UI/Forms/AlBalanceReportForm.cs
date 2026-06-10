@@ -115,7 +115,7 @@ public class AlBalanceReportForm : BaseReportForm
         int negCount = _rows.Count(r => r.IsNegative);
         string negMsg = negCount > 0 ? $" | ⚠ {negCount} negative balance(s)" : "";
         SetStatus(
-            $"AL Balance report generated as of {_asOf:yyyy-MM-dd} | {_rows.Count} employee(s){negMsg}",
+            $"AL Balance report generated as of {_asOf:dd-MM-yyyy} | {_rows.Count} employee(s){negMsg}",
             negCount > 0 ? StatusType.Warning : StatusType.Success);
         _reportGenerated = true;
     }
@@ -189,7 +189,7 @@ public class AlBalanceReportForm : BaseReportForm
         var lines = new List<string>
         {
             "ANNUAL LEAVE BALANCE REPORT (AS-OF)",
-            $"As of: {_asOf:yyyy-MM-dd}  |  Generated: {DateTime.Now:yyyy-MM-dd HH:mm}",
+            $"As of: {_asOf:dd-MM-yyyy}  |  Generated: {DateTime.Now:dd-MM-yyyy HH:mm}",
             "Formula: Opening + Accrued (2.5/30/day) + Adj − Taken",
             "",
             $"{"Code",-8} {"Name",-22} {"Dept",-6} {"Opening",8} {"Accrued",8} {"Adj",7} {"Credit",8} {"Taken",7} {"Balance",8}",

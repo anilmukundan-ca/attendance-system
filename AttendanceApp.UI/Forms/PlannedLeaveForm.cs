@@ -10,8 +10,8 @@ namespace AttendanceApp.UI.Forms;
 ///
 /// Per UX Spec §3.3 and Blueprint Algorithm 2:
 ///   - Employee  : type-ahead search by Emp Code or Name
-///   - From Dt   : YYYY-MM-DD
-///   - To Dt     : YYYY-MM-DD (>= From Dt)
+///   - From Dt   : DD-MM-YYYY
+///   - To Dt     : DD-MM-YYYY (>= From Dt)
 ///   - Type      : AL → ML → MED → FL, cycled by Space bar
 ///   - Notes     : optional free text
 ///   - F5        : Apply (validates, then upserts all days in range)
@@ -130,7 +130,7 @@ public class PlannedLeaveForm : BaseAppForm
         _txtFrom.BackColor   = CreamInput;
         _txtFrom.BorderStyle = BorderStyle.FixedSingle;
         _txtFrom.Width       = 140;
-        _txtFrom.PlaceholderText = "YYYY-MM-DD";
+        _txtFrom.PlaceholderText = "DD-MM-YYYY"; // BUG 1 FIX: display format is DD-MM-YYYY
         _txtFrom.Leave      += ValidateDateLeave;
         table.Controls.Add(Wrap(_txtFrom), 1, 1);
 
@@ -140,7 +140,7 @@ public class PlannedLeaveForm : BaseAppForm
         _txtTo.BackColor   = CreamInput;
         _txtTo.BorderStyle = BorderStyle.FixedSingle;
         _txtTo.Width       = 140;
-        _txtTo.PlaceholderText = "YYYY-MM-DD";
+        _txtTo.PlaceholderText = "DD-MM-YYYY"; // BUG 1 FIX: display format is DD-MM-YYYY
         _txtTo.Leave      += ValidateDateLeave;
         table.Controls.Add(Wrap(_txtTo), 1, 2);
 
@@ -204,9 +204,9 @@ public class PlannedLeaveForm : BaseAppForm
 
     private void RegisterFKeys()
     {
-        AddFKey("Esc", "Back (no save)");
-        AddFKey("F5",  "Apply");
-        AddFKey("Space", "Cycle Type");
+        AddFKey("Esc",   "Back (no save)", onClick: Close);
+        AddFKey("F5",    "Apply",          onClick: ApplyLeave);
+        AddFKey("Space", "Cycle Type",     onClick: CycleType);
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -276,9 +276,9 @@ public class PlannedLeaveForm : BaseAppForm
 
         _selectedEmployee    = matches[_empDropdown.SelectedIndex];
         _txtEmployee.Text    = _selectedEmployee.EmpCode;
-        _empResolved.Text    = $"✔  {_selectedEmployee.FullName}  |  Start: {_selectedEmployee.EmploymentStartDate:yyyy-MM-dd}" +
+        _empResolved.Text    = $"✔  {_selectedEmployee.FullName}  |  Start: {_selectedEmployee.EmploymentStartDate:dd-MM-yyyy}" +
                                (_selectedEmployee.EmploymentEndDate.HasValue
-                                   ? $"  End: {_selectedEmployee.EmploymentEndDate:yyyy-MM-dd}"
+                                   ? $"  End: {_selectedEmployee.EmploymentEndDate:dd-MM-yyyy}"
                                    : "");
         _empDropdown.Visible = false;
         _txtFrom.Focus();
@@ -369,20 +369,20 @@ public class PlannedLeaveForm : BaseAppForm
         ClearError(_txtEmployee);
 
         // ── Parse dates ───────────────────────────────────────────────────
-        if (!DateOnly.TryParseExact(_txtFrom.Text.Trim(), "yyyy-MM-dd",
+        if (!DateOnly.TryParseExact(_txtFrom.Text.Trim(), "dd-MM-yyyy",
             null, System.Globalization.DateTimeStyles.None, out var from))
         {
-            SetStatus("From Date must be YYYY-MM-DD.", StatusType.Error);
+            SetStatus("From Date must be DD-MM-YYYY.", StatusType.Error);
             MarkError(_txtFrom);
             _txtFrom.Focus();
             return;
         }
         ClearError(_txtFrom);
 
-        if (!DateOnly.TryParseExact(_txtTo.Text.Trim(), "yyyy-MM-dd",
+        if (!DateOnly.TryParseExact(_txtTo.Text.Trim(), "dd-MM-yyyy",
             null, System.Globalization.DateTimeStyles.None, out var to))
         {
-            SetStatus("To Date must be YYYY-MM-DD.", StatusType.Error);
+            SetStatus("To Date must be DD-MM-YYYY.", StatusType.Error);
             MarkError(_txtTo);
             _txtTo.Focus();
             return;
@@ -414,7 +414,7 @@ public class PlannedLeaveForm : BaseAppForm
         var typeShort  = CurrentType.ToString();
         var empCode    = _selectedEmployee.EmpCode;
         var successMsg = $"Applied: {applied} day(s) set to {typeShort} for {empCode} " +
-                         $"({from:yyyy-MM-dd} to {to:yyyy-MM-dd})";
+                         $"({from:dd-MM-yyyy} to {to:dd-MM-yyyy})";
 
         if (skipped > 0)
             successMsg += $" | {skipped} day(s) skipped (outside employment dates)";
@@ -440,10 +440,10 @@ public class PlannedLeaveForm : BaseAppForm
         if (sender is not TextBox tb) return;
         if (string.IsNullOrWhiteSpace(tb.Text)) { ClearError(tb); return; }
 
-        if (!DateOnly.TryParseExact(tb.Text.Trim(), "yyyy-MM-dd",
+        if (!DateOnly.TryParseExact(tb.Text.Trim(), "dd-MM-yyyy",
             null, System.Globalization.DateTimeStyles.None, out _))
         {
-            SetStatus("Date must be YYYY-MM-DD.", StatusType.Error);
+            SetStatus("Date must be DD-MM-YYYY.", StatusType.Error);
             MarkError(tb);
         }
         else

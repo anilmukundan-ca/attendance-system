@@ -24,7 +24,7 @@ public class BaseAppForm : Form
     protected static readonly Color CreamInput  = ColorTranslator.FromHtml("#FFFACD");
 
     // ── Layout panels ───────────────────────────────────────────────────
-    protected Panel TitleBarPanel    { get; } = new() { Dock = DockStyle.Top, Height = 56, BackColor = NavyBlue };
+    protected Panel TitleBarPanel    { get; } = new() { Dock = DockStyle.Top, Height = 64, BackColor = NavyBlue };
     protected Panel SubTitlePanel    { get; } = new() { Dock = DockStyle.Top, Height = 28, BackColor = MidBlue };
     protected Panel ContentPanel     { get; } = new() { Dock = DockStyle.Fill, BackColor = NearWhite };
     protected Panel FKeySidebar      { get; } = new() { Dock = DockStyle.Right, Width = 180, BackColor = DarkPanel };
@@ -54,14 +54,14 @@ public class BaseAppForm : Form
         Size          = new Size(1280, 768);
 
         // ── Zone 1: Navy title bar ──────────────────────────────────────
-        AppTitleLabel.Text      = "EMPLOYEE ATTENDANCE & ANNUAL LEAVE SYSTEM";
+        AppTitleLabel.Text      = "JABAN'AS FREE ZONE FZE\nEMPLOYEE ATTENDANCE AND LEAVE SYSTEM";
         AppTitleLabel.ForeColor = Color.White;
         AppTitleLabel.Font      = new Font("Arial", 11f, FontStyle.Bold);
         AppTitleLabel.AutoSize  = false;
         AppTitleLabel.Dock      = DockStyle.Left;
         AppTitleLabel.Width     = 700;
         AppTitleLabel.TextAlign = ContentAlignment.MiddleLeft;
-        AppTitleLabel.Padding   = new Padding(12, 0, 0, 0);
+        AppTitleLabel.Padding   = new Padding(12, 6, 0, 6);
 
         UserContextLabel.ForeColor = Color.White;
         UserContextLabel.Font      = new Font("Arial", 8f);
@@ -114,7 +114,7 @@ public class BaseAppForm : Form
 
     protected virtual void UpdateUserContext()
     {
-        UserContextLabel.Text = $"DATE: {DateTime.Today:ddd, dd MMM yyyy}   F3: Change User";
+        UserContextLabel.Text = $"DATE: {DateTime.Today:ddd, dd MMM yyyy}";
     }
 
     /// <summary>Show a success message (green) in the status bar.</summary>
@@ -131,33 +131,90 @@ public class BaseAppForm : Form
         StatusLabel.Text = message;
     }
 
-    /// <summary>Add an F-key row to the sidebar.</summary>
-    protected void AddFKey(string key, string label, bool enabled = true)
+    /// <summary>Add an F-key row to the sidebar. Pass an action to make it clickable.</summary>
+    protected void AddFKey(string key, string label, bool enabled = true, Action? onClick = null)
     {
-        var row = new Panel { Dock = DockStyle.Top, Height = 28, Padding = new Padding(2) };
+        var clickable = enabled && onClick != null;
 
-        var keyLbl = new Label
+        var row = new Panel
         {
-            Text      = key,
-            Width     = 32,
-            Dock      = DockStyle.Left,
-            ForeColor = enabled ? GoldAccent : Color.Gray,
-            Font      = new Font("Consolas", 9f, FontStyle.Bold),
-            TextAlign = ContentAlignment.MiddleCenter
+            Dock      = DockStyle.Top,
+            Height    = 30,
+            Padding   = new Padding(4, 2, 4, 2),
+            BackColor = DarkPanel,
+            Cursor    = clickable ? Cursors.Hand : Cursors.Default
         };
+
+        // Key badge — styled as a box with border
+        var keyBadge = new Panel
+        {
+            Width     = 58,
+            Height    = 22,
+            Left      = 4,
+            Top       = 4,
+            BackColor = Color.FromArgb(45, 65, 88),
+            Cursor    = clickable ? Cursors.Hand : Cursors.Default
+        };
+        keyBadge.Paint += (s, e) =>
+        {
+            // Draw border around badge
+            var pen = new Pen(enabled ? GoldAccent : Color.Gray, 1);
+            e.Graphics.DrawRectangle(pen, 0, 0, keyBadge.Width - 1, keyBadge.Height - 1);
+            pen.Dispose();
+            // Draw key text centred
+            var brush = new SolidBrush(enabled ? GoldAccent : Color.Gray);
+            var fmt   = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            e.Graphics.DrawString(key, new Font("Consolas", 8f, FontStyle.Bold),
+                brush, new RectangleF(0, 0, keyBadge.Width, keyBadge.Height), fmt);
+            brush.Dispose();
+        };
+
+        // Description label
         var descLbl = new Label
         {
             Text      = label,
-            Dock      = DockStyle.Fill,
+            Left      = 68,
+            Top       = 4,
+            Width     = row.Width - 72,
+            Height    = 22,
+            Anchor    = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top,
             ForeColor = enabled ? Color.White : Color.Gray,
-            Font      = new Font("Consolas", 9f),
-            TextAlign = ContentAlignment.MiddleLeft
+            Font      = new Font("Consolas", 8.5f),
+            TextAlign = ContentAlignment.MiddleLeft,
+            Cursor    = clickable ? Cursors.Hand : Cursors.Default,
+            BackColor = Color.Transparent
         };
 
+        // Hover highlight when clickable
+        if (clickable)
+        {
+            var normalBack  = DarkPanel;
+            var badgeNormal = Color.FromArgb(45, 65, 88);
+            var hoverBack   = Color.FromArgb(55, 85, 115);
+            var badgeHover  = Color.FromArgb(30, 80, 130);
+
+            void SetHover(bool hover)
+            {
+                row.BackColor     = hover ? hoverBack  : normalBack;
+                keyBadge.BackColor = hover ? badgeHover : badgeNormal;
+                keyBadge.Invalidate(); // repaint border/text
+            }
+
+            row.MouseEnter     += (_, _) => SetHover(true);
+            row.MouseLeave     += (_, _) => SetHover(false);
+            keyBadge.MouseEnter += (_, _) => SetHover(true);
+            keyBadge.MouseLeave += (_, _) => SetHover(false);
+            descLbl.MouseEnter += (_, _) => SetHover(true);
+            descLbl.MouseLeave += (_, _) => SetHover(false);
+
+            row.Click      += (_, _) => onClick!();
+            keyBadge.Click += (_, _) => onClick!();
+            descLbl.Click  += (_, _) => onClick!();
+        }
+
+        row.Controls.Add(keyBadge);
         row.Controls.Add(descLbl);
-        row.Controls.Add(keyLbl);
         FKeySidebar.Controls.Add(row);
-        // Sidebar stacks top-down; insert at top so items appear in order
         FKeySidebar.Controls.SetChildIndex(row, 0);
     }
 }

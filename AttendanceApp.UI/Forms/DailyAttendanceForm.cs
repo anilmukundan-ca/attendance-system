@@ -176,6 +176,9 @@ public class DailyAttendanceForm : BaseAppForm
 
         _grid.CellFormatting += Grid_CellFormatting;
         _grid.KeyDown        += Grid_KeyDown;
+        // BUG 7b FIX: suppress DataGridView type-mismatch errors caused by
+        // SQLite returning INTEGER (long) for PL-AM / PL-PM boolean columns.
+        _grid.DataError      += (_, e) => e.ThrowException = false;
 
         ContentPanel.Controls.Add(_grid);
     }
@@ -275,14 +278,10 @@ public class DailyAttendanceForm : BaseAppForm
 
     private void RegisterFKeys()
     {
-        AddFKey("Esc",    "Back to Menu");
-        AddFKey("F9",     "Save");
-        AddFKey("Ctrl+S", "Save");
-        AddFKey("Enter",  "Detail Editor");
-        AddFKey("F8",     "Toggle Late PM");
-        AddFKey("F7",     "Toggle Late AM");
-        AddFKey("F4",     "Cycle Status");
-        AddFKey("F2",     "Change Date");
+        AddFKey("Esc",    "Back to Menu",   onClick: Close);
+        AddFKey("F9",     "Save",           onClick: SaveAll);
+        AddFKey("F4",     "Cycle Status",   onClick: CycleStatus);
+        AddFKey("F2",     "Change Date",    onClick: StartDateChange);
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -321,8 +320,10 @@ public class DailyAttendanceForm : BaseAppForm
                 row.EmpCode,
                 row.FullName,
                 row.Status.ToString(),
-                row.LateAm,
-                row.LatePm,
+                // BUG 7b FIX: convert to string — SQLite returns INTEGER as long,
+                // which causes FormatException in DataGridViewTextBoxColumn formatting.
+                row.LateAm.ToString(),
+                row.LatePm.ToString(),
                 row.OvertimeHours,
                 row.Notes,
                 row.EmployeeId
@@ -333,7 +334,7 @@ public class DailyAttendanceForm : BaseAppForm
 
         var total  = _grid.Rows.Count;
         var locked = _isLocked ? " | LOCKED PERIOD" : "";
-        SetStatus($"Date: {_currentDate:yyyy-MM-dd} | {total} employee(s){locked} | F4=Status  F7=Late AM  F8=Late PM  Enter=Detail  F9=Save",
+        SetStatus($"Date: {_currentDate:dd-MM-yyyy} | {total} employee(s){locked} | F4=Status  F7=Late AM  F8=Late PM  Enter=Detail  F9=Save",
             _isLocked ? StatusType.Locked : StatusType.Info);
 
         if (total > 0) _grid.Rows[0].Selected = true;
@@ -342,7 +343,7 @@ public class DailyAttendanceForm : BaseAppForm
 
     private void UpdateDateDisplay()
     {
-        _dateLbl.Text = $"Date: {_currentDate:yyyy-MM-dd}  ({_currentDate:ddd})";
+        _dateLbl.Text = $"Date: {_currentDate:dd-MM-yyyy}  ({_currentDate:ddd})";
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -389,8 +390,14 @@ public class DailyAttendanceForm : BaseAppForm
         }
 
         // PL-AM / PL-PM — amber on cream for any 1 value
-        if ((e.ColumnIndex == ColPlAm && row.LateAm == 1) ||
-            (e.ColumnIndex == ColPlPm && row.LatePm == 1))
+        // BUG 7b FIX: read from cell value (string) rather than row field to avoid
+        // long/int type mismatch after SQLite mapping.
+        bool lateAmOn = e.ColumnIndex == ColPlAm &&
+                        (e.Value?.ToString() == "1" || row.LateAm == 1);
+        bool latePmOn = e.ColumnIndex == ColPlPm &&
+                        (e.Value?.ToString() == "1" || row.LatePm == 1);
+
+        if (lateAmOn || latePmOn)
         {
             e.CellStyle.ForeColor  = Color.FromArgb(133, 100, 4);   // amber text
             e.CellStyle.BackColor  = Color.FromArgb(255, 243, 205); // #FFF3CD
@@ -456,26 +463,26 @@ public class DailyAttendanceForm : BaseAppForm
     private void StartDateChange()
     {
         _isChangingDate    = true;
-        _dateEdit.Text     = _currentDate.ToString("yyyy-MM-dd");
+        _dateEdit.Text     = _currentDate.ToString("dd-MM-yyyy");
         _dateLbl.Visible   = false;
         _dateEdit.Visible  = true;
         _dateEdit.Focus();
         _dateEdit.SelectAll();
-        SetStatus("Type new date (YYYY-MM-DD) and press Enter, or Esc to cancel.");
+        SetStatus("Type new date (DD-MM-YYYY) and press Enter, or Esc to cancel.");
     }
 
     private void DateEdit_KeyDown(object? sender, KeyEventArgs e)
     {
         if (e.KeyCode == Keys.Enter)
         {
-            if (DateOnly.TryParseExact(_dateEdit.Text, "yyyy-MM-dd",
+            if (DateOnly.TryParseExact(_dateEdit.Text, "dd-MM-yyyy",
                 null, System.Globalization.DateTimeStyles.None, out var newDate))
             {
                 CommitDateChange(newDate);
             }
             else
             {
-                SetStatus("Invalid date format. Use YYYY-MM-DD.", StatusType.Error);
+                SetStatus("Invalid date format. Use DD-MM-YYYY.", StatusType.Error);
             }
             e.Handled = true;
         }
@@ -574,7 +581,7 @@ public class DailyAttendanceForm : BaseAppForm
         var (row, _) = GetSelected();
         if (row == null) return;
 
-        _detailHeader.Text = $"DETAIL EDITOR — {row.EmpCode} {row.FullName}  |  {_currentDate:yyyy-MM-dd}";
+        _detailHeader.Text = $"DETAIL EDITOR — {row.EmpCode} {row.FullName}  |  {_currentDate:dd-MM-yyyy}";
 
         var isPr = row.Status == AttendanceStatus.PR;
         _detailOt.Text    = row.OvertimeHours.ToString();

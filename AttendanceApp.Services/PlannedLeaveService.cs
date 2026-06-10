@@ -66,10 +66,10 @@ public class PlannedLeaveService
             return (0, 0, $"Leave type must be AL, ML, MED, or FL. Got: {leaveType}");
 
         if (from == default)
-            return (0, 0, "From Date is required (YYYY-MM-DD).");
+            return (0, 0, "From Date is required (DD-MM-YYYY)."); // BUG 1 FIX
 
         if (to == default)
-            return (0, 0, "To Date is required (YYYY-MM-DD).");
+            return (0, 0, "To Date is required (DD-MM-YYYY)."); // BUG 1 FIX
 
         if (to < from)
             return (0, 0, "To Date cannot be before From Date.");

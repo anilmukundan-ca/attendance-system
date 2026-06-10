@@ -12,3 +12,6 @@ publish/
 ## OS
 .DS_Store
 Thumbs.db
+
+## stray files
+dotnet

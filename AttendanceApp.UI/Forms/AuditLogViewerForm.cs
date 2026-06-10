@@ -30,11 +30,12 @@ public class AuditLogViewerForm : BaseAppForm
     private List<AuditLog> _allRows = new();
 
     // Grid column indices
-    private const int ColEventAt = 0;
-    private const int ColUser    = 1;
-    private const int ColEntity  = 2;
-    private const int ColAction  = 3;
-    private const int ColDetails = 4;
+    private const int ColEventAt  = 0;
+    private const int ColUser     = 1;
+    private const int ColEntity   = 2;
+    private const int ColAction   = 3;
+    private const int ColEmployee = 4;
+    private const int ColDetails  = 5;
 
     // ── JSON expand panel ─────────────────────────────────────────────────
     private readonly Panel     _jsonPanel  = new() { Visible = false };
@@ -133,11 +134,12 @@ public class AuditLogViewerForm : BaseAppForm
             });
         }
 
-        Col("EventAt", "Event At",  140);
-        Col("User",    "User",       100);
-        Col("Entity",  "Entity",     140);
-        Col("Action",  "Action",      90);
-        Col("Details", "Details",    400, fill: true);
+        Col("EventAt",  "Event At",  145);
+        Col("User",     "User",       85);
+        Col("Entity",   "Entity",    115);
+        Col("Action",   "Action",     85);
+        Col("Employee", "Employee",  140);
+        Col("Details",  "Details",   300, fill: true);
 
         _grid.CellFormatting  += Grid_CellFormatting;
         _grid.KeyDown         += Grid_KeyDown;
@@ -178,8 +180,8 @@ public class AuditLogViewerForm : BaseAppForm
 
     private void RegisterFKeys()
     {
-        AddFKey("Enter", "Expand Details JSON");
-        AddFKey("Esc",   "Back");
+        AddFKey("Enter", "Expand Details", onClick: ToggleJsonPanel);
+        AddFKey("Esc",   "Back",           onClick: Close);
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -193,12 +195,14 @@ public class AuditLogViewerForm : BaseAppForm
 
         foreach (var entry in _allRows)
         {
-            var summary = BuildSummary(entry.Entity, entry.Action, entry.DetailJson);
-            var row     = _grid.Rows[_grid.Rows.Add(
-                entry.EventAt.ToString("yyyy-MM-dd HH:mm"),
+            var summary  = BuildSummary(entry.Entity, entry.Action, entry.DetailJson);
+            var employee = ExtractEmployee(entry.DetailJson);
+            var row      = _grid.Rows[_grid.Rows.Add(
+                entry.EventAt.ToString("dd-MM-yyyy HH:mm"),
                 entry.Username,
                 entry.Entity,
                 entry.Action,
+                employee,
                 summary)];
             row.Tag = entry;
         }
@@ -206,6 +210,50 @@ public class AuditLogViewerForm : BaseAppForm
         SetStatus(
             $"{_allRows.Count} entr{(_allRows.Count == 1 ? "y" : "ies")} loaded | " +
             "Most recent first | Read-only — no edits possible");
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // EMPLOYEE EXTRACTION FROM JSON
+    // ══════════════════════════════════════════════════════════════════════
+
+    private static string ExtractEmployee(string json)
+    {
+        try
+        {
+            var doc = System.Text.Json.JsonDocument.Parse(json);
+            var root = doc.RootElement;
+
+            string Get(System.Text.Json.JsonElement el, params string[] keys)
+            {
+                foreach (var k in keys)
+                    if (el.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String)
+                        return v.GetString() ?? "";
+                return "";
+            }
+
+            // Direct properties first
+            var code = Get(root, "EmpCode", "empCode");
+            var name = Get(root, "FullName", "fullName");
+
+            // Fall back to nested "after" or "before"
+            if (string.IsNullOrEmpty(code))
+            {
+                if (root.TryGetProperty("after",  out var after))  code = Get(after,  "EmpCode", "empCode");
+                if (root.TryGetProperty("before", out var before)) code = Get(before, "EmpCode", "empCode");
+            }
+            if (string.IsNullOrEmpty(name))
+            {
+                if (root.TryGetProperty("after",  out var after))  name = Get(after,  "FullName", "fullName");
+                if (root.TryGetProperty("before", out var before)) name = Get(before, "FullName", "fullName");
+            }
+
+            if (!string.IsNullOrEmpty(code) && !string.IsNullOrEmpty(name))
+                return $"{code}  {name}";
+            if (!string.IsNullOrEmpty(code)) return code;
+            if (!string.IsNullOrEmpty(name)) return name;
+            return "";
+        }
+        catch { return ""; }
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -306,7 +354,7 @@ public class AuditLogViewerForm : BaseAppForm
         }
 
         _jsonHeader.Text = $"▼  DETAILS JSON — {entry.Entity} | {entry.Action} | " +
-                           $"{entry.EventAt:yyyy-MM-dd HH:mm} | by {entry.Username}" +
+                           $"{entry.EventAt:dd-MM-yyyy HH:mm} | by {entry.Username}" +
                            "  [Esc to close]";
 
         _jsonBox.Clear();

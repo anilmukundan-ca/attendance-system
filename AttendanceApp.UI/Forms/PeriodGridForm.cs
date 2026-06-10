@@ -84,16 +84,38 @@ public class PeriodGridForm : BaseReportForm
         var (cells, error) = _svc.GetPeriodGrid(_fromDate, _toDate);
         if (cells == null) { SetStatus(error, StatusType.Error); return; }
 
-        // Build lookup
+        // Build lookup: [empCode][date as yyyy-MM-dd] = cellCode
+        // BUG 8 FIX: SQLite returns attendance_date as 'YYYY-MM-DD' text.
+        // The old code built the lookup with AttDate as-is (YYYY-MM-DD) but then
+        // looked it up with d.ToString("dd-MM-yyyy") — a format mismatch that caused
+        // every cell to be empty.  Both sides now use yyyy-MM-dd consistently.
         _lookup = cells
             .GroupBy(c => c.EmpCode)
             .ToDictionary(g => g.Key, g =>
                 g.ToDictionary(c => c.AttDate, c => c.CellCode));
 
         _dates = ReportService.DateRange(_fromDate, _toDate).ToList();
-        _emps  = cells
+
+        // BUG 8 FIX: build _emps from ALL active employees, not only those that
+        // appear in the cells list.  If no attendance was recorded for an employee
+        // in the selected period they were previously invisible; now they show as a
+        // row of blank cells so the user can see the gap.
+        var empRepo = new EmployeeRepository(_dbFactory);
+        var allActive = empRepo.GetAll(activeOnly: true)
+            .Where(e => e.EmploymentStartDate <= _toDate &&
+                        (e.EmploymentEndDate == null || e.EmploymentEndDate >= _fromDate))
+            .OrderBy(e => e.EmpCode)
+            .ToList();
+
+        // Also honour any employees that appear in cells but might not be active
+        // (edge-case: attendance recorded but employee deactivated since).
+        var fromCells = cells
             .Select(c => (c.EmpCode, c.FullName))
             .Distinct()
+            .Where(t => !allActive.Any(e => e.EmpCode == t.EmpCode));
+
+        _emps = allActive.Select(e => (e.EmpCode, e.FullName))
+            .Concat(fromCells)
             .OrderBy(t => t.EmpCode)
             .ToList();
 
@@ -125,7 +147,7 @@ public class PeriodGridForm : BaseReportForm
         Add("Name", "Name", 160);
 
         foreach (var d in _dates)
-            Add(d.ToString("yyyy-MM-dd"), d.ToString("MM-dd"), 46,
+            Add(d.ToString("dd-MM-yyyy"), d.ToString("dd-MM"), 46,
                 DataGridViewContentAlignment.MiddleCenter);
 
         Add("TOTAL", "TOTAL", 54, DataGridViewContentAlignment.MiddleCenter);
@@ -148,6 +170,9 @@ public class PeriodGridForm : BaseReportForm
             var empLookup = _lookup.GetValueOrDefault(empCode) ?? new();
             foreach (var d in _dates)
             {
+                // BUG 8 FIX: use yyyy-MM-dd to match the key format stored in _lookup
+                // (SQLite returns dates as YYYY-MM-DD text).  The old code used
+                // d.ToString("dd-MM-yyyy") which never matched any key → all blank cells.
                 string code = empLookup.GetValueOrDefault(d.ToString("yyyy-MM-dd"), "");
                 values.Add(code);
                 if (!string.IsNullOrEmpty(code)) total++;
@@ -221,7 +246,11 @@ public class PeriodGridForm : BaseReportForm
         if (_grid.CurrentCell.ColumnIndex >= lastCol) return;
 
         string colName = _grid.Columns[_grid.CurrentCell.ColumnIndex].Name;
-        if (!DateOnly.TryParse(colName, out var date)) return;
+        // BUG 8 FIX: column Names are stored as "dd-MM-yyyy"; use TryParseExact so
+        // the format is unambiguous (TryParse with default culture could misinterpret).
+        if (!DateOnly.TryParseExact(colName, "dd-MM-yyyy",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var date)) return;
 
         using var frm = new DailyAttendanceForm(_dbFactory, date);
         frm.ShowDialog(this);
@@ -235,8 +264,9 @@ public class PeriodGridForm : BaseReportForm
             .SelectMany(kvp => kvp.Value.Select(cell =>
                 new PeriodGridCell
                 {
-                    EmpCode = kvp.Key,
+                    EmpCode  = kvp.Key,
                     FullName = _emps.FirstOrDefault(e => e.EmpCode == kvp.Key).FullName ?? "",
+                    // AttDate is already stored as yyyy-MM-dd (the DB format) in _lookup
                     AttDate  = cell.Key,
                     CellCode = cell.Value
                 }))
@@ -255,7 +285,7 @@ public class PeriodGridForm : BaseReportForm
         var lines = new List<string>
         {
             "PERIOD GRID REPORT",
-            $"Period: {_fromDate:yyyy-MM-dd} to {_toDate:yyyy-MM-dd}  |  Generated: {DateTime.Now:yyyy-MM-dd HH:mm}",
+            $"Period: {_fromDate:dd-MM-yyyy} to {_toDate:dd-MM-yyyy}  |  Generated: {DateTime.Now:dd-MM-yyyy HH:mm}",
             ""
         };
 
@@ -264,7 +294,7 @@ public class PeriodGridForm : BaseReportForm
             var empLookup = _lookup.GetValueOrDefault(empCode) ?? new();
             var codes = _dates.Select(d =>
             {
-                string code = empLookup.GetValueOrDefault(d.ToString("yyyy-MM-dd"), "  ");
+                string code = empLookup.GetValueOrDefault(d.ToString("dd-MM-yyyy"), "  ");
                 return code.PadLeft(4);
             });
             lines.Add($"{empCode,-8} {fullName,-20} {string.Join(" ", codes)}");

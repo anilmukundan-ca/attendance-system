@@ -47,6 +47,21 @@ public class EmployeeService
         return (true, "");
     }
 
+    /// <summary>Permanently delete an employee — only allowed if no attendance records exist.</summary>
+    public (bool ok, string error) Delete(int id, string byUser)
+    {
+        var emp = _repo.GetById(id);
+        if (emp == null) return (false, "Employee not found.");
+
+        if (_repo.HasAttendanceRecords(id))
+            return (false, $"{emp.EmpCode} has attendance records and cannot be deleted. Use Deactivate instead.");
+
+        _audit.Log(byUser, "employees", "DELETE",
+            JsonSerializer.Serialize(new { emp.EmpCode, emp.FullName, emp.Department }));
+        _repo.Delete(id);
+        return (true, "");
+    }
+
     /// <summary>Deactivate an employee (sets Active=N, optionally sets EndDate).</summary>
     public (bool ok, string error) Deactivate(int id, DateOnly? endDate, string byUser)
     {
@@ -81,7 +96,7 @@ public class EmployeeService
             return (false, "Name is required.");
 
         if (emp.EmploymentStartDate == default)
-            return (false, "Start Date is required (YYYY-MM-DD).");
+            return (false, "Start Date is required (DD-MM-YYYY)."); // BUG 1 FIX
 
         if (emp.EmploymentEndDate.HasValue && emp.EmploymentEndDate.Value < emp.EmploymentStartDate)
             return (false, "End Date cannot be before Start Date.");

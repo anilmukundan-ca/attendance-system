@@ -80,16 +80,16 @@ public abstract class BaseReportForm : BaseAppForm
 
         if (asOfOnly)
         {
-            AddField(_lblFrom, _txtFrom, "As of Date:", "YYYY-MM-DD");
+            AddField(_lblFrom, _txtFrom, "As of Date:", "DD-MM-YYYY"); // BUG 1 FIX
         }
         else
         {
-            AddField(_lblFrom, _txtFrom, "From Dt:", "YYYY-MM-DD");
+            AddField(_lblFrom, _txtFrom, "From Dt:", "DD-MM-YYYY"); // BUG 1 FIX
 
             var spacer = new Label { Width = 16, Height = 28, Dock = DockStyle.None };
             flow.Controls.Add(spacer);
 
-            AddField(_lblTo, _txtTo, "To Dt:", "YYYY-MM-DD");
+            AddField(_lblTo, _txtTo, "To Dt:", "DD-MM-YYYY"); // BUG 1 FIX
         }
 
         // Hint label
@@ -137,10 +137,10 @@ public abstract class BaseReportForm : BaseAppForm
 
     protected void RegisterReportFKeys(bool hasEnterDrilldown = false)
     {
-        AddFKey("Esc",  "Back");
-        AddFKey("F7",   "Print");
-        AddFKey("F6",   "Export Excel");
-        AddFKey("F5",   "Generate");
+        AddFKey("Esc",   "Back",         onClick: Close);
+        AddFKey("F7",    "Print",        onClick: OnPrint);
+        AddFKey("F6",    "Export Excel", onClick: OnExport);
+        AddFKey("F5",    "Generate",     onClick: OnGenerate);
         if (hasEnterDrilldown) AddFKey("Enter", "Drill-down to Date");
     }
 
@@ -153,13 +153,13 @@ public abstract class BaseReportForm : BaseAppForm
         date = default;
         if (string.IsNullOrWhiteSpace(text))
         {
-            SetStatus($"{fieldName} is required (YYYY-MM-DD).", StatusType.Error);
+            SetStatus($"{fieldName} is required (DD-MM-YYYY).", StatusType.Error);
             return false;
         }
-        if (!DateOnly.TryParseExact(text.Trim(), "yyyy-MM-dd",
+        if (!DateOnly.TryParseExact(text.Trim(), "dd-MM-yyyy",
             null, System.Globalization.DateTimeStyles.None, out date))
         {
-            SetStatus($"{fieldName} must be YYYY-MM-DD.", StatusType.Error);
+            SetStatus($"{fieldName} must be DD-MM-YYYY.", StatusType.Error);
             return false;
         }
         return true;

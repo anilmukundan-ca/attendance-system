@@ -9,14 +9,14 @@ public class PayrollSummaryRow
     public string EmpCode      { get; set; } = "";
     public string FullName     { get; set; } = "";
     public string Department   { get; set; } = "";
-    public int    PresentDays  { get; set; }
-    public int    AbsentDays   { get; set; }
-    public int    AlDays       { get; set; }
-    public int    MlDays       { get; set; }
-    public int    MedDays      { get; set; }
-    public int    FlDays       { get; set; }
-    public int    TotalPl      { get; set; }
-    public int    OvertimeHours{ get; set; }
+    public long   PresentDays  { get; set; }   // SQLite SUM returns long
+    public long   AbsentDays   { get; set; }
+    public long   AlDays       { get; set; }
+    public long   MlDays       { get; set; }
+    public long   MedDays      { get; set; }
+    public long   FlDays       { get; set; }
+    public long   TotalPl      { get; set; }
+    public long   OvertimeHours{ get; set; }
 }
 
 public class PeriodGridCell

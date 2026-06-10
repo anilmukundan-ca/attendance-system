@@ -105,7 +105,7 @@ public class AlOpeningBalanceForm : BaseAppForm
         _txtOpeningDate.BackColor   = CreamInput;
         _txtOpeningDate.BorderStyle = BorderStyle.FixedSingle;
         _txtOpeningDate.Width       = 140;
-        _txtOpeningDate.Text        = "2026-01-01";
+        _txtOpeningDate.Text        = "01-01-2026";
         _txtOpeningDate.Leave      += ValidateDateLeave;
         formTable.Controls.Add(Wrap(_txtOpeningDate, hint: "(reference date — typically go-live start)"), 1, 1);
 
@@ -231,9 +231,9 @@ public class AlOpeningBalanceForm : BaseAppForm
 
     private void RegisterFKeys()
     {
-        AddFKey("Esc", "Back to Masters");
-        AddFKey("F8",  "Delete Selected");
-        AddFKey("F5",  "Save Opening Balance");
+        AddFKey("Esc", "Back to Masters",    onClick: Close);
+        AddFKey("F8",  "Delete Selected",    onClick: InitiateDelete);
+        AddFKey("F5",  "Save Opening Balance", onClick: ApplySave);
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -252,7 +252,7 @@ public class AlOpeningBalanceForm : BaseAppForm
         foreach (var row in _rows)
         {
             string openingDt   = row.OpeningDate.HasValue
-                ? row.OpeningDate.Value.ToString("yyyy-MM-dd") : "---";
+                ? row.OpeningDate.Value.ToString("dd-MM-yyyy") : "---";
             string creditDays  = row.HasBalance
                 ? $"{row.OpeningCreditDays:F2}" : "---";
             string status      = row.HasBalance
@@ -313,8 +313,8 @@ public class AlOpeningBalanceForm : BaseAppForm
         _resolvedEmployeeId = row.EmployeeId;
 
         _txtOpeningDate.Text = row.OpeningDate.HasValue
-            ? row.OpeningDate.Value.ToString("yyyy-MM-dd")
-            : "2026-01-01";
+            ? row.OpeningDate.Value.ToString("dd-MM-yyyy")
+            : "01-01-2026";
 
         _txtCreditDays.Text = row.HasBalance
             ? $"{row.OpeningCreditDays:F2}"
@@ -400,10 +400,10 @@ public class AlOpeningBalanceForm : BaseAppForm
         ClearError(_txtEmployee);
 
         // Parse opening date
-        if (!DateOnly.TryParseExact(_txtOpeningDate.Text.Trim(), "yyyy-MM-dd",
+        if (!DateOnly.TryParseExact(_txtOpeningDate.Text.Trim(), "dd-MM-yyyy",
             null, System.Globalization.DateTimeStyles.None, out var openingDate))
         {
-            SetStatus("Opening Date must be YYYY-MM-DD.", StatusType.Error);
+            SetStatus("Opening Date must be DD-MM-YYYY.", StatusType.Error);
             MarkError(_txtOpeningDate);
             _txtOpeningDate.Focus();
             return;
@@ -435,7 +435,7 @@ public class AlOpeningBalanceForm : BaseAppForm
 
         var verb = _selectedRow?.HasBalance == true ? "updated" : "saved";
         SetStatus(
-            $"Opening balance for {empCode} {verb}: {creditDays:F2} days as of {openingDate:yyyy-MM-dd}",
+            $"Opening balance for {empCode} {verb}: {creditDays:F2} days as of {openingDate:dd-MM-yyyy}",
             StatusType.Success);
 
         // Reset form, keep focus ready for next employee
@@ -465,7 +465,7 @@ public class AlOpeningBalanceForm : BaseAppForm
             _attRepo.IsDateLocked(_selectedRow.OpeningDate.Value))
         {
             SetStatus(
-                $"Cannot delete: opening date {_selectedRow.OpeningDate:yyyy-MM-dd} is in a locked period. " +
+                $"Cannot delete: opening date {_selectedRow.OpeningDate:dd-MM-yyyy} is in a locked period. " +
                 "Use F5 to overwrite instead.",
                 StatusType.Error);
             return;
@@ -571,7 +571,7 @@ public class AlOpeningBalanceForm : BaseAppForm
         _empDropdown.Visible = false;
 
         _txtOpeningDate.Text = row.OpeningDate.HasValue
-            ? row.OpeningDate.Value.ToString("yyyy-MM-dd") : "2026-01-01";
+            ? row.OpeningDate.Value.ToString("dd-MM-yyyy") : "01-01-2026";
         _txtCreditDays.Text  = row.HasBalance
             ? $"{row.OpeningCreditDays:F2}" : "0.00";
 
@@ -604,10 +604,10 @@ public class AlOpeningBalanceForm : BaseAppForm
         var tb = (TextBox)sender!;
         if (string.IsNullOrWhiteSpace(tb.Text)) { ClearError(tb); return; }
 
-        if (!DateOnly.TryParseExact(tb.Text.Trim(), "yyyy-MM-dd",
+        if (!DateOnly.TryParseExact(tb.Text.Trim(), "dd-MM-yyyy",
             null, System.Globalization.DateTimeStyles.None, out _))
         {
-            SetStatus("Opening Date must be YYYY-MM-DD.", StatusType.Error);
+            SetStatus("Opening Date must be DD-MM-YYYY.", StatusType.Error);
             MarkError(tb);
         }
         else ClearError(tb);
@@ -643,7 +643,7 @@ public class AlOpeningBalanceForm : BaseAppForm
     {
         _txtEmployee.Text   = "";
         _empResolved.Text   = "";
-        _txtOpeningDate.Text = "2026-01-01";
+        _txtOpeningDate.Text = "01-01-2026";
         _txtCreditDays.Text = "0.00";
         ClearError(_txtEmployee);
         ClearError(_txtOpeningDate);

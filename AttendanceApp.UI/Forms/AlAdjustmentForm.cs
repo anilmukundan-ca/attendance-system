@@ -109,7 +109,7 @@ public class AlAdjustmentForm : BaseAppForm
         _txtAdjDate.BackColor   = CreamInput;
         _txtAdjDate.BorderStyle = BorderStyle.FixedSingle;
         _txtAdjDate.Width       = 140;
-        _txtAdjDate.Text        = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+        _txtAdjDate.Text        = DateOnly.FromDateTime(DateTime.Today).ToString("dd-MM-yyyy");
         _txtAdjDate.Leave      += ValidateDateLeave;
         formTable.Controls.Add(WrapCtrl(_txtAdjDate,
             hint: "Must be in an open (non-locked) period"), 1, 1);
@@ -241,9 +241,9 @@ public class AlAdjustmentForm : BaseAppForm
 
     private void RegisterFKeys()
     {
-        AddFKey("Esc", "Back");
-        AddFKey("F8",  "Delete Selected");
-        AddFKey("F5",  "Post Adjustment");
+        AddFKey("Esc", "Back",            onClick: Close);
+        AddFKey("F8",  "Delete Selected", onClick: InitiateDelete);
+        AddFKey("F5",  "Post Adjustment", onClick: PostAdjustment);
     }
 
     // ══════════════════════════════════════════════════════════════════════
@@ -262,7 +262,7 @@ public class AlAdjustmentForm : BaseAppForm
             string sign   = row.Days > 0 ? "+" : "";
 
             var gRow = _grid.Rows[_grid.Rows.Add(
-                row.AdjustmentDate.ToString("yyyy-MM-dd"),
+                row.AdjustmentDate.ToString("dd-MM-yyyy"),
                 row.CreatedByUser,
                 $"{sign}{row.Days:F2}",
                 row.Reason,
@@ -407,10 +407,10 @@ public class AlAdjustmentForm : BaseAppForm
         ClearErr(_txtEmployee);
 
         // ── Validate date ─────────────────────────────────────────────────
-        if (!DateOnly.TryParseExact(_txtAdjDate.Text.Trim(), "yyyy-MM-dd",
+        if (!DateOnly.TryParseExact(_txtAdjDate.Text.Trim(), "dd-MM-yyyy",
             null, System.Globalization.DateTimeStyles.None, out var adjDate))
         {
-            SetStatus("Adj Date must be YYYY-MM-DD.", StatusType.Error);
+            SetStatus("Adj Date must be DD-MM-YYYY.", StatusType.Error);
             MarkErr(_txtAdjDate); _txtAdjDate.Focus();
             return;
         }
@@ -477,7 +477,7 @@ public class AlAdjustmentForm : BaseAppForm
         }
 
         // Reset form fields but keep employee selected (ready for another adjustment)
-        _txtAdjDate.Text = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd");
+        _txtAdjDate.Text = DateOnly.FromDateTime(DateTime.Today).ToString("dd-MM-yyyy");
         _txtDays.Text    = "";
         _txtReason.Text  = "";
         ClearErr(_txtAdjDate);
@@ -504,7 +504,7 @@ public class AlAdjustmentForm : BaseAppForm
         if (isLocked)
         {
             SetStatus(
-                $"Cannot delete: Adj Date {_selectedAdj.AdjustmentDate:yyyy-MM-dd} is in a locked period.",
+                $"Cannot delete: Adj Date {_selectedAdj.AdjustmentDate:dd-MM-yyyy} is in a locked period.",
                 StatusType.Error);
             return;
         }
@@ -513,7 +513,7 @@ public class AlAdjustmentForm : BaseAppForm
         var sign = _selectedAdj.Days > 0 ? "+" : "";
         SetStatus(
             $"Delete adjustment {sign}{_selectedAdj.Days:F2} days for " +
-            $"{_selectedAdj.EmpCode} on {_selectedAdj.AdjustmentDate:yyyy-MM-dd}? " +
+            $"{_selectedAdj.EmpCode} on {_selectedAdj.AdjustmentDate:dd-MM-yyyy}? " +
             "Press Enter to confirm, Esc to cancel.",
             StatusType.Warning);
     }
@@ -596,11 +596,15 @@ public class AlAdjustmentForm : BaseAppForm
         if (_empDropdown.Tag is not List<Employee> matches) return;
         int idx = _empDropdown.SelectedIndex >= 0 ? _empDropdown.SelectedIndex
                 : matches.Count == 1 ? 0 : -1;
-        if (idx < 0) return;
+        // BUG 7a FIX: guard against out-of-range index and null employee
+        if (idx < 0 || idx >= matches.Count) return;
 
-        _selectedEmployee    = matches[idx];
+        var emp = matches[idx];
+        if (emp == null) return;
+
+        _selectedEmployee    = emp;
         _txtEmployee.Text    = _selectedEmployee.EmpCode;
-        _empResolved.Text    = $"✔  {_selectedEmployee.FullName}";
+        _empResolved.Text    = $"✔  {_selectedEmployee.FullName ?? ""}";
         _empDropdown.Visible = false;
         ClearErr(_txtEmployee);
 
@@ -617,17 +621,17 @@ public class AlAdjustmentForm : BaseAppForm
         var tb = (TextBox)sender!;
         if (string.IsNullOrWhiteSpace(tb.Text)) { ClearErr(tb); return; }
 
-        if (!DateOnly.TryParseExact(tb.Text.Trim(), "yyyy-MM-dd",
+        if (!DateOnly.TryParseExact(tb.Text.Trim(), "dd-MM-yyyy",
             null, System.Globalization.DateTimeStyles.None, out var d))
         {
-            SetStatus("Adj Date must be YYYY-MM-DD.", StatusType.Error);
+            SetStatus("Adj Date must be DD-MM-YYYY.", StatusType.Error);
             MarkErr(tb);
             return;
         }
 
         if (_attRepo.IsDateLocked(d))
         {
-            SetStatus($"Warning: {d:yyyy-MM-dd} is in a locked period. Choose an open date.", StatusType.Warning);
+            SetStatus($"Warning: {d:dd-MM-yyyy} is in a locked period. Choose an open date.", StatusType.Warning);
             MarkErr(tb);
             return;
         }

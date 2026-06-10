@@ -95,13 +95,12 @@ public class UserManagementForm : BaseAppForm
         ContentPanel.Controls.Add(_listPanel);
 
         // Register all F-keys used across both modes
-        AddFKey("Ins",    "Add New User");
-        AddFKey("Enter",  "Edit Selected");
-        AddFKey("F8",     "Deactivate");
-        AddFKey("Ctrl+F", "Find User");
-        AddFKey("Ctrl+S", "Save User");
-        AddFKey("Space",  "Cycle Role");
-        AddFKey("Esc",    "Back / Cancel");
+        AddFKey("Insert", "Add New User",   onClick: () => OpenEditMode(true));
+        AddFKey("Enter",  "Edit Selected", onClick: () => OpenEditMode(false));
+        AddFKey("F8",     "Deactivate",    onClick: InitiateDeactivate);
+        AddFKey("Ctrl+S", "Save User",     onClick: SaveUser);
+        AddFKey("Space",  "Cycle Role",    onClick: () => CycleRole(1));
+        AddFKey("Esc",    "Back / Cancel", onClick: Close);
 
         LoadGrid();
         ShowList();

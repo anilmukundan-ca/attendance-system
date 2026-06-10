@@ -52,13 +52,22 @@ public class PayrollSummaryForm : BaseReportForm
     private void BuildLayout()
     {
         ContentPanel.Padding = new Padding(0);
+
+        // Header strip — fixed height, docked to top
         var header = BuildDateRangeHeader(asOfOnly: false);
+        header.Dock = DockStyle.Top;
         ContentPanel.Controls.Add(header);
 
+        // Grid fills remaining space below the header
         BuildSharedGrid();
+        _grid.Dock = DockStyle.Fill;
         AddColumns();
         _grid.CellFormatting += Grid_CellFormatting;
+        _grid.DataError      += (s, e) => e.ThrowException = false;
+
+        // Add grid BEFORE header so DockStyle.Fill works correctly
         ContentPanel.Controls.Add(_grid);
+        ContentPanel.Controls.Add(header);
     }
 
     private void AddColumns()
@@ -106,7 +115,7 @@ public class PayrollSummaryForm : BaseReportForm
 
         SetStatus(
             $"Report generated: {_rows.Count} employee(s) | " +
-            $"Period: {_fromDate:yyyy-MM-dd} to {_toDate:yyyy-MM-dd}",
+            $"Period: {_fromDate:dd-MM-yyyy} to {_toDate:dd-MM-yyyy}",
             StatusType.Success);
         _reportGenerated = true;
     }
@@ -119,9 +128,9 @@ public class PayrollSummaryForm : BaseReportForm
         {
             _grid.Rows.Add(
                 r.EmpCode, r.FullName, r.Department,
-                r.PresentDays, r.AbsentDays, r.AlDays,
-                r.MlDays, r.MedDays, r.FlDays,
-                r.TotalPl, r.OvertimeHours);
+                (int)r.PresentDays, (int)r.AbsentDays, (int)r.AlDays,
+                (int)r.MlDays, (int)r.MedDays, (int)r.FlDays,
+                (int)r.TotalPl, (int)r.OvertimeHours);
             _grid.Rows[^1].Tag = r;
         }
 
@@ -130,14 +139,14 @@ public class PayrollSummaryForm : BaseReportForm
         {
             var totRow = _grid.Rows[_grid.Rows.Add(
                 "", "TOTALS", "",
-                _rows.Sum(r => r.PresentDays),
-                _rows.Sum(r => r.AbsentDays),
-                _rows.Sum(r => r.AlDays),
-                _rows.Sum(r => r.MlDays),
-                _rows.Sum(r => r.MedDays),
-                _rows.Sum(r => r.FlDays),
-                _rows.Sum(r => r.TotalPl),
-                _rows.Sum(r => r.OvertimeHours))];
+                (int)_rows.Sum(r => r.PresentDays),
+                (int)_rows.Sum(r => r.AbsentDays),
+                (int)_rows.Sum(r => r.AlDays),
+                (int)_rows.Sum(r => r.MlDays),
+                (int)_rows.Sum(r => r.MedDays),
+                (int)_rows.Sum(r => r.FlDays),
+                (int)_rows.Sum(r => r.TotalPl),
+                (int)_rows.Sum(r => r.OvertimeHours))];
 
             totRow.Tag = "TOTALS";
             totRow.DefaultCellStyle.Font      = new Font("Consolas", 9f, FontStyle.Bold);
@@ -167,7 +176,7 @@ public class PayrollSummaryForm : BaseReportForm
         }
         if (!sel && e.ColumnIndex >= ColAL && e.ColumnIndex <= ColFL)
         {
-            int val = e.ColumnIndex switch
+            long val = e.ColumnIndex switch
             {
                 ColAL  => r.AlDays,  ColML  => r.MlDays,
                 ColMED => r.MedDays, ColFL  => r.FlDays,
@@ -191,8 +200,8 @@ public class PayrollSummaryForm : BaseReportForm
         var lines = new List<string>
         {
             $"PAYROLL SUMMARY REPORT",
-            $"Period: {_fromDate:yyyy-MM-dd} to {_toDate:yyyy-MM-dd}",
-            $"Generated: {DateTime.Now:yyyy-MM-dd HH:mm}",
+            $"Period: {_fromDate:dd-MM-yyyy} to {_toDate:dd-MM-yyyy}",
+            $"Generated: {DateTime.Now:dd-MM-yyyy HH:mm}",
             "",
             $"{"Code",-8} {"Name",-22} {"Dept",-6} {"PR",4} {"AB",4} {"AL",4} {"ML",4} {"MED",4} {"FL",4} {"PL",6} {"OT",6}",
             new string('-', 80)

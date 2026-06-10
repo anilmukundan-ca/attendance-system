@@ -33,6 +33,7 @@ public class EmployeesForm : BaseAppForm
     private readonly TextBox _searchBox     = new();
     private readonly Label   _activeLabel   = new();
     private readonly DataGridView _grid     = new();
+    private Panel _searchPanel              = new();
 
     // ── Edit mode controls ───────────────────────────────────────────────
     private readonly Panel   _editPanel     = new() { Visible = false };
@@ -46,6 +47,7 @@ public class EmployeesForm : BaseAppForm
 
     // ── Deactivate confirmation state ────────────────────────────────────
     private bool _awaitingDeactivateConfirm = false;
+    private bool _pendingActionIsDelete     = false;
     private int  _deactivateTargetId = 0;
 
     public EmployeesForm(DbConnectionFactory factory, string currentUser = "admin")
@@ -70,13 +72,14 @@ public class EmployeesForm : BaseAppForm
     private void BuildListLayout()
     {
         // ── Search bar ─────────────────────────────────────────────────
-        var searchPanel = new Panel
+        _searchPanel = new Panel
         {
             Dock   = DockStyle.Top,
             Height = 36,
             Padding = new Padding(8, 4, 8, 4),
             BackColor = NearWhite
         };
+        var searchPanel = _searchPanel;
 
         var searchLbl = MakeLabel("Search:");
         searchLbl.Width = 56;
@@ -179,84 +182,116 @@ public class EmployeesForm : BaseAppForm
     {
         _editPanel.Dock      = DockStyle.Fill;
         _editPanel.BackColor = NearWhite;
-        _editPanel.Padding   = new Padding(32, 20, 32, 20);
+        _editPanel.Visible   = false;
 
-        var table = new TableLayoutPanel
+        // Outer table: centres the form horizontally
+        var outer = new TableLayoutPanel
+        {
+            Dock        = DockStyle.Fill,
+            ColumnCount = 3,
+            RowCount    = 1,
+            BackColor   = NearWhite
+        };
+        outer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15f));
+        outer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 70f));
+        outer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 15f));
+
+        // Form table with labels + inputs
+        var form = new TableLayoutPanel
         {
             Dock        = DockStyle.Top,
-            AutoSize    = true,
             ColumnCount = 2,
-            RowCount    = 7,
-            Padding     = new Padding(0),
+            RowCount    = 8,
+            BackColor   = NearWhite,
+            Padding     = new Padding(0, 20, 0, 0),
+            AutoSize    = true
         };
-        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
-        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 340));
+        form.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160f));
+        form.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        for (int i = 0; i < 8; i++)
+            form.RowStyles.Add(new RowStyle(SizeType.Absolute, 36f));
 
-        void AddRow(int row, string label, Control ctrl, string placeholder = "")
+        void AddRow(int row, string labelText, Control ctrl, string placeholder = "")
         {
-            var lbl = MakeLabel(label);
-            lbl.Dock    = DockStyle.Fill;
-            lbl.Padding = new Padding(0, 6, 8, 0);
-            table.Controls.Add(lbl, 0, row);
+            var lbl = new Label
+            {
+                Text      = labelText,
+                Font      = new Font("Arial", 9f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(74, 85, 104),
+                Dock      = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleRight,
+                Padding   = new Padding(0, 0, 8, 0)
+            };
+            form.Controls.Add(lbl, 0, row);
 
             if (ctrl is TextBox tb)
             {
                 tb.Font        = new Font("Consolas", 9f);
                 tb.BackColor   = CreamInput;
                 tb.BorderStyle = BorderStyle.FixedSingle;
-                tb.Width       = 320;
+                tb.Dock        = DockStyle.Fill;
+                tb.Margin      = new Padding(0, 4, 0, 4);
                 if (!string.IsNullOrEmpty(placeholder))
                     SetPlaceholder(tb, placeholder);
             }
-            var wrapper = new Panel { Dock = DockStyle.Fill, Height = 28, Padding = new Padding(0, 2, 0, 2) };
-            wrapper.Controls.Add(ctrl);
-            table.Controls.Add(wrapper, 1, row);
+            else if (ctrl is CheckBox cb)
+            {
+                cb.Font      = new Font("Consolas", 9f);
+                cb.ForeColor = MidBlue;
+                cb.Dock      = DockStyle.Fill;
+                cb.Margin    = new Padding(0, 6, 0, 0);
+            }
+            form.Controls.Add(ctrl, 1, row);
         }
 
-        AddRow(0, "Emp Code :",     _txtEmpCode,   "e.g. E007");
+        AddRow(0, "Emp Code :",     _txtEmpCode,   "e.g. E001");
         AddRow(1, "Name :",         _txtName,      "Full name of employee");
-        AddRow(2, "Department :",   _txtDept,      "Department (optional)");
-        AddRow(3, "Start Date :",   _txtStartDate, "YYYY-MM-DD");
-        AddRow(4, "End Date :",     _txtEndDate,   "YYYY-MM-DD (leave blank if active)");
+        AddRow(2, "Department :",   _txtDept,      "Optional");
+        AddRow(3, "Start Date :",   _txtStartDate, "DD-MM-YYYY"); // BUG 1 FIX
+        AddRow(4, "End Date :",     _txtEndDate,   "DD-MM-YYYY or leave blank"); // BUG 1 FIX
+        AddRow(5, "Active :",       _chkActive);
+        AddRow(6, "Biometric ID :", _txtBioId,     "Optional - Phase 2");
 
-        // Active checkbox row
-        _chkActive.Text      = "Yes";
-        _chkActive.Checked   = true;
-        _chkActive.Font      = new Font("Consolas", 9f);
-        _chkActive.ForeColor = MidBlue;
-        AddRow(5, "Active :", _chkActive);
+        // Checkbox defaults
+        _chkActive.Text    = "Yes";
+        _chkActive.Checked = true;
 
-        AddRow(6, "Biometric ID :", _txtBioId, "Optional — Phase 2");
-
-        // Validation hooks
-        _txtEmpCode.Leave    += ValidateEmpCodeOnLeave;
-        _txtStartDate.Leave  += ValidateDateField;
-        _txtEndDate.Leave    += ValidateDateField;
-
+        // Hint row
         var hint = new Label
         {
             Text      = "Tab = Next Field   Shift+Tab = Prev   Ctrl+S = Save   Esc = Cancel",
-            Dock      = DockStyle.Top,
-            Height    = 24,
             Font      = new Font("Arial", 8f),
             ForeColor = Color.Gray,
-            Padding   = new Padding(0, 8, 0, 0)
+            Dock      = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft
         };
+        form.Controls.Add(new Label(), 0, 7); // empty label col
+        form.Controls.Add(hint, 1, 7);
 
-        _editPanel.Controls.Add(hint);
-        _editPanel.Controls.Add(table);
-        ContentPanel.Controls.Add(_editPanel);
+        // Validation hooks
+        _txtEmpCode.Leave   += ValidateEmpCodeOnLeave;
+        _txtStartDate.Leave += ValidateDateField;
+        _txtEndDate.Leave   += ValidateDateField;
+
+        outer.Controls.Add(new Panel { BackColor = NearWhite }, 0, 0);
+        outer.Controls.Add(form, 1, 0);
+        outer.Controls.Add(new Panel { BackColor = NearWhite }, 2, 0);
+
+        _editPanel.Controls.Add(outer);
+        // Note: _editPanel is NOT added to ContentPanel here.
+        // ShowMode() adds/removes it dynamically so DockStyle.Fill works correctly.
     }
 
     private void RegisterFKeys()
     {
         // List mode keys (shown first = appear at bottom of sidebar)
-        AddFKey("Esc",    "Back to Masters");
-        AddFKey("Space",  "Toggle Active Filter");
-        AddFKey("F8",     "Deactivate Selected");
-        AddFKey("Enter",  "Edit Selected");
-        AddFKey("Ins",    "Add New Employee");
-        AddFKey("Ctrl+S", "Save (edit mode)");
+        AddFKey("Esc",    "Back to Masters",      onClick: Close);
+        AddFKey("Space",  "Toggle Active Filter",  onClick: CycleActiveFilter);
+        AddFKey("F8",     "Delete / Deactivate",  onClick: StartDeactivate);
+        AddFKey("Enter",  "Edit Selected",         onClick: EnterEditMode);
+        AddFKey("Insert", "Add New Employee",      onClick: EnterAddNewMode);
+        AddFKey("F6",     "Batch Import",          onClick: OpenBatchImport);
+        AddFKey("Ctrl+S", "Save (edit mode)",      onClick: SaveEmployee);
     }
 
     // ══════════════════════════════════════════════════════════════════
@@ -297,8 +332,8 @@ public class EmployeesForm : BaseAppForm
                 emp.EmpCode,
                 emp.FullName,
                 emp.Department,
-                emp.EmploymentStartDate.ToString("yyyy-MM-dd"),
-                emp.EmploymentEndDate?.ToString("yyyy-MM-dd") ?? "---",
+                emp.EmploymentStartDate.ToString("dd-MM-yyyy"),
+                emp.EmploymentEndDate?.ToString("dd-MM-yyyy") ?? "---",
                 emp.IsActive ? "Y" : "N",
                 emp.BiometricId ?? "---",
                 emp.Id
@@ -417,6 +452,7 @@ public class EmployeesForm : BaseAppForm
     {
         // Arrow keys handled natively by DataGridView
         if (e.KeyCode == Keys.Insert)    { EnterAddNewMode(); e.Handled = true; }
+                if (e.KeyCode == Keys.F6)       { OpenBatchImport();  e.Handled = true; }
         if (e.KeyCode == Keys.Return)    { EnterEditMode();   e.Handled = true; }
         if (e.KeyCode == Keys.F8)        { StartDeactivate(); e.Handled = true; }
     }
@@ -444,9 +480,23 @@ public class EmployeesForm : BaseAppForm
     {
         _mode = mode;
         var isEdit = mode is ScreenMode.AddNew or ScreenMode.Edit;
-        _grid.Visible       = !isEdit;
-        _searchBox.Parent!.Parent!.Visible = !isEdit; // searchPanel
-        _editPanel.Visible  = isEdit;
+
+        // Completely clear and re-add to ContentPanel so Fill works correctly
+        ContentPanel.Controls.Clear();
+        if (isEdit)
+        {
+            ContentPanel.Controls.Add(_editPanel);
+            _editPanel.Visible = true;
+            _editPanel.Dock    = DockStyle.Fill;
+        }
+        else
+        {
+            // Re-add search panel on top, grid fills rest
+            ContentPanel.Controls.Add(_grid);
+            ContentPanel.Controls.Add(_searchPanel);
+            _grid.Visible        = true;
+            _searchPanel.Visible = true;
+        }
 
         ScreenPathLabel.Text = mode switch
         {
@@ -454,6 +504,13 @@ public class EmployeesForm : BaseAppForm
             ScreenMode.Edit   => "MASTERS › EMPLOYEES › EDIT EMPLOYEE",
             _                 => "MASTERS › EMPLOYEES"
         };
+    }
+
+    private void OpenBatchImport()
+    {
+        using var f = new EmployeeBatchImportForm(DbFactory, _currentUser);
+        f.ShowDialog(this);
+        LoadEmployees(); // refresh list after import
     }
 
     private void EnterAddNewMode()
@@ -531,10 +588,10 @@ public class EmployeesForm : BaseAppForm
         error = "";
 
         // Parse start date
-        if (!DateOnly.TryParseExact(_txtStartDate.Text.Trim(), "yyyy-MM-dd",
+        if (!DateOnly.TryParseExact(_txtStartDate.Text.Trim(), "dd-MM-yyyy",
             null, System.Globalization.DateTimeStyles.None, out var startDate))
         {
-            error = "Start Date must be in YYYY-MM-DD format.";
+            error = "Start Date must be in DD-MM-YYYY format."; // BUG 1 FIX
             MarkError(_txtStartDate);
             return false;
         }
@@ -543,10 +600,10 @@ public class EmployeesForm : BaseAppForm
         DateOnly? endDate = null;
         if (!string.IsNullOrWhiteSpace(_txtEndDate.Text))
         {
-            if (!DateOnly.TryParseExact(_txtEndDate.Text.Trim(), "yyyy-MM-dd",
+            if (!DateOnly.TryParseExact(_txtEndDate.Text.Trim(), "dd-MM-yyyy",
                 null, System.Globalization.DateTimeStyles.None, out var ed))
             {
-                error = "End Date must be in YYYY-MM-DD format (or leave blank).";
+                error = "End Date must be in DD-MM-YYYY format (or leave blank)."; // BUG 1 FIX
                 MarkError(_txtEndDate);
                 return false;
             }
@@ -578,6 +635,18 @@ public class EmployeesForm : BaseAppForm
         var emp = _svc.GetById(id.Value);
         if (emp == null) return;
 
+        // If no attendance records → offer permanent delete
+        if (!_svc.HasAttendanceRecords(id.Value))
+        {
+            _deactivateTargetId        = id.Value;
+            _awaitingDeactivateConfirm = true;
+            _pendingActionIsDelete     = true;
+            SetStatus($"DELETE {emp.EmpCode} {emp.FullName}? No attendance records — will be permanently removed. Enter to confirm, Esc to cancel.",
+                StatusType.Warning);
+            return;
+        }
+
+        // Has attendance records → deactivate only
         if (!emp.IsActive)
         {
             SetStatus($"{emp.EmpCode} is already inactive.", StatusType.Warning);
@@ -586,6 +655,7 @@ public class EmployeesForm : BaseAppForm
 
         _deactivateTargetId          = id.Value;
         _awaitingDeactivateConfirm   = true;
+        _pendingActionIsDelete       = false;
         SetStatus($"Deactivate {emp.EmpCode} {emp.FullName}? Press Enter to confirm, Esc to cancel.",
             StatusType.Warning);
     }
@@ -596,15 +666,25 @@ public class EmployeesForm : BaseAppForm
         var emp = _svc.GetById(_deactivateTargetId);
         if (emp == null) return;
 
-        // Ask for end date via a small inline dialog
+        // Permanent delete path
+        if (_pendingActionIsDelete)
+        {
+            var (delOk, delErr) = _svc.Delete(_deactivateTargetId, _currentUser);
+            if (!delOk) { SetStatus(delErr, StatusType.Error); return; }
+            SetStatus($"{emp.EmpCode} {emp.FullName} permanently deleted.", StatusType.Success);
+            LoadEmployees();
+            return;
+        }
+
+        // Deactivate path — ask for end date
         var endDateStr = Microsoft.VisualBasic.Interaction.InputBox(
-            "Enter last working day (YYYY-MM-DD), or leave blank to skip:",
+            "Enter last working day (DD-MM-YYYY), or leave blank to skip:",
             "End Date");
 
         DateOnly? endDate = null;
         if (!string.IsNullOrWhiteSpace(endDateStr))
         {
-            if (!DateOnly.TryParseExact(endDateStr, "yyyy-MM-dd",
+            if (!DateOnly.TryParseExact(endDateStr, "dd-MM-yyyy",
                 null, System.Globalization.DateTimeStyles.None, out var ed))
             {
                 SetStatus("Invalid date format — deactivation cancelled.", StatusType.Error);
@@ -623,8 +703,9 @@ public class EmployeesForm : BaseAppForm
     private void CancelDeactivateConfirm()
     {
         _awaitingDeactivateConfirm = false;
+        _pendingActionIsDelete     = false;
         _deactivateTargetId        = 0;
-        SetStatus("Deactivation cancelled.");
+        SetStatus("Cancelled.");
     }
 
     // ══════════════════════════════════════════════════════════════════
@@ -654,10 +735,10 @@ public class EmployeesForm : BaseAppForm
         if (sender is not TextBox tb) return;
         if (string.IsNullOrWhiteSpace(tb.Text)) { ClearError(tb); return; }
 
-        if (!DateOnly.TryParseExact(tb.Text.Trim(), "yyyy-MM-dd",
+        if (!DateOnly.TryParseExact(tb.Text.Trim(), "dd-MM-yyyy",
             null, System.Globalization.DateTimeStyles.None, out _))
         {
-            SetStatus("Date must be in YYYY-MM-DD format.", StatusType.Error);
+            SetStatus("Date must be in DD-MM-YYYY format.", StatusType.Error); // BUG 1 FIX
             MarkError(tb);
         }
         else
@@ -674,7 +755,12 @@ public class EmployeesForm : BaseAppForm
     {
         if (_grid.SelectedRows.Count == 0) return null;
         var val = _grid.SelectedRows[0].Cells["Id"].Value;
-        return val is int id ? id : null;
+        return val switch
+        {
+            int  i => i,
+            long l => (int)l,
+            _      => null
+        };
     }
 
     private void PopulateEditForm(Employee emp)
@@ -682,8 +768,8 @@ public class EmployeesForm : BaseAppForm
         _txtEmpCode.Text   = emp.EmpCode;
         _txtName.Text      = emp.FullName;
         _txtDept.Text      = emp.Department;
-        _txtStartDate.Text = emp.EmploymentStartDate.ToString("yyyy-MM-dd");
-        _txtEndDate.Text   = emp.EmploymentEndDate?.ToString("yyyy-MM-dd") ?? "";
+        _txtStartDate.Text = emp.EmploymentStartDate.ToString("dd-MM-yyyy");
+        _txtEndDate.Text   = emp.EmploymentEndDate?.ToString("dd-MM-yyyy") ?? "";
         _txtBioId.Text     = emp.BiometricId ?? "";
         _chkActive.Checked = emp.IsActive;
     }
